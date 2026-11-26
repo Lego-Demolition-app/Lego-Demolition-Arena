@@ -10,7 +10,7 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "./icons/arena-icon.svg",
+      "src": "./arena-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
