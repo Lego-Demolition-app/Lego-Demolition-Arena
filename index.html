@@ -4,6 +4,12 @@
 <style>
 :root{--bg:#0b1020;--panel:#151d31;--panel2:#202a42;--text:#eef3ff;--muted:#aab6d0;--accent:#f6c445;--green:#58d68d;--red:#ff697b}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#0b1020,#131c30);color:var(--text);font:15px system-ui,Arial}header{padding:18px 16px 10px;position:sticky;top:0;background:#0b1020ed;z-index:2;border-bottom:1px solid #28334c}header h1{margin:0;font-size:22px}header small{color:var(--muted)}nav{display:flex;overflow:auto;gap:8px;padding:12px}button,.btn{background:var(--accent);color:#171717;border:0;border-radius:10px;padding:10px 13px;font-weight:750;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text)}button.danger{background:#632938;color:#fff}nav button{white-space:nowrap}.wrap{padding:12px;max-width:1100px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.card{background:var(--panel);border:1px solid #2b3753;border-radius:15px;padding:14px}.card h3{margin:4px 0 8px}.muted{color:var(--muted)}.tag{display:inline-block;background:#27344e;border-radius:99px;padding:4px 8px;margin:2px;font-size:12px}.score{font-size:25px;color:var(--accent);font-weight:850}.car-card{cursor:pointer}.car-card img,.profile img{width:100%;object-fit:cover;border-radius:10px;max-height:190px;background:#26324b}.profile img{max-height:300px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stack{display:grid;gap:9px}input,select,textarea{width:100%;padding:10px;border-radius:9px;border:1px solid #34425e;background:#0d1426;color:var(--text)}textarea{min-height:80px}label{font-size:13px;color:var(--muted)}.field{display:grid;gap:5px}.hidden{display:none!important}.stat{font-size:27px;font-weight:800}.small{font-size:12px}.table{width:100%;border-collapse:collapse}.table td,.table th{text-align:left;padding:9px;border-bottom:1px solid #2b3753}.trophy{color:var(--accent)}.notice{padding:10px;border:1px solid #485875;border-radius:10px;color:var(--muted)}.round{border-left:3px solid var(--accent);padding-left:10px;margin:8px 0}.footer{padding:22px;color:var(--muted);text-align:center}.back{margin-bottom:12px}
+
+.editor-backdrop{position:fixed;inset:0;background:#050914e8;z-index:20;overflow:auto;padding:18px}
+.editor-panel{max-width:760px;margin:20px auto;background:var(--panel);border:1px solid #485875;border-radius:16px;padding:18px}
+.editor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.photo-preview{width:100%;max-height:220px;object-fit:contain;background:#0d1426;border:1px dashed #485875;border-radius:12px}
+.editor-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 </style></head><body>
 <header><h1>🏁 LEGO Demolition Arena <span style="color:var(--accent)">V2</span></h1><small>Garage · Championships · Career stats · Demolition Engineer</small></header>
 <nav id="nav"></nav><main class="wrap" id="app"></main><div class="footer">V2 · Local device storage · Export backups regularly</div>
@@ -32,7 +38,123 @@ else if(view==='backup'){app.innerHTML=`<h2>Backup & Restore</h2><div class="car
 }
 function profile(id){selected=id;go('profile')}
 function filterGarage(){let q=document.getElementById('filter').value.toLowerCase();document.getElementById('cars').innerHTML=data.cars.filter(c=>(c.name+' '+c.driver+' '+c.division).toLowerCase().includes(q)).map(carCard).join('')}
-function formCar(id){editing=id||null;let c=id?carBy(id):{};let n=prompt('Car name',c.name||'');if(!n)return;let div=prompt('Division: Small or Large',c.division||'Small');if(!['Small','Large'].includes(div))div='Small';let driver=prompt('Driver / minifigure',c.driver||'')||'',build=prompt('Build notes',c.build||'')||'',strengths=prompt('Strengths',c.strengths||'')||'',weaknesses=prompt('Weaknesses',c.weaknesses||'')||'';let car=c||{id:crypto.randomUUID(),assessment:null,photo:''};Object.assign(car,{name:n,division:div,driver,build,strengths,weaknesses});if(id){if(confirm('Change or remove photo? Choose OK to upload/replace, Cancel to keep current.'))uploadPhoto(car)}else{if(confirm('Add a photo now?'))uploadPhoto(car);data.cars.push(car)}save();go(id?'profile':'garage');if(id)selected=id}
+
+function formCar(id){
+  editing=id||null;
+  const c=id?carBy(id):{assessment:{},photo:''};
+  if(!c)return;
+  const app=document.getElementById('app');
+  const old=document.getElementById('carEditor');
+  if(old)old.remove();
+  const a=c.assessment||{};
+  app.insertAdjacentHTML('beforeend',`
+    <div class="editor-backdrop" id="carEditor">
+      <form class="editor-panel stack" id="carEditorForm">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">${id?'Edit car profile':'Add a car'}</h2>
+          <button type="button" class="secondary" onclick="closeCarEditor()">✕ Close</button>
+        </div>
+        <div class="field">
+          <label>Car profile picture</label>
+          <img id="carPhotoPreview" class="photo-preview" src="${c.photo||''}" style="${c.photo?'':'display:none'}" alt="Car photo preview">
+          <p class="muted small" id="photoHint">${c.photo?'Current photo':'No profile picture selected yet'}</p>
+          <input id="carPhotoFile" type="file" accept="image/*">
+          <div class="row">
+            <button type="button" class="secondary" onclick="document.getElementById('carPhotoFile').click()">Choose photo</button>
+            <button type="button" class="secondary" onclick="removeCarPhoto()">Remove photo</button>
+          </div>
+        </div>
+        <div class="editor-grid">
+          <div class="field"><label>Car name</label><input id="editName" required maxlength="60" value="${esc(c.name||'')}" placeholder="Enter car name"></div>
+          <div class="field"><label>Division</label><select id="editDivision"><option ${c.division==='Small'?'selected':''}>Small</option><option ${c.division==='Large'?'selected':''}>Large</option></select></div>
+          <div class="field"><label>Driver / minifigure</label><input id="editDriver" value="${esc(c.driver||'')}" placeholder="Driver name"></div>
+        </div>
+        <div class="field"><label>Build details / notes</label><textarea id="editBuild" placeholder="Describe the car's design, armor, frame and special features">${esc(c.build||'')}</textarea></div>
+        <div class="editor-grid">
+          <div class="field"><label>Strengths</label><textarea id="editStrengths" placeholder="What does this car do well?">${esc(c.strengths||'')}</textarea></div>
+          <div class="field"><label>Weaknesses</label><textarea id="editWeaknesses" placeholder="What could be improved?">${esc(c.weaknesses||'')}</textarea></div>
+        </div>
+        <h3 style="margin-bottom:0">Assessment scores</h3>
+        <p class="muted small">Use your existing scores or leave a field blank if the car has not been assessed.</p>
+        <div class="editor-grid">
+          <div class="field"><label>Minifigure retention / 35</label><input id="editRetention" type="number" min="0" max="35" value="${a.retention??''}" placeholder="0–35"></div>
+          <div class="field"><label>Structural durability / 35</label><input id="editDurability" type="number" min="0" max="35" value="${a.durability??''}" placeholder="0–35"></div>
+          <div class="field"><label>Front-end impact / 20</label><input id="editFront" type="number" min="0" max="20" value="${a.front??''}" placeholder="0–20"></div>
+          <div class="field"><label>Wheel strength / 10</label><input id="editWheel" type="number" min="0" max="10" value="${a.wheel??''}" placeholder="0–10"></div>
+        </div>
+        <div class="editor-actions">
+          <button type="submit">Save profile</button>
+          <button type="button" class="secondary" onclick="closeCarEditor()">Cancel</button>
+        </div>
+      </form>
+    </div>`);
+  document.getElementById('carPhotoFile').addEventListener('change',previewCarPhoto);
+  document.getElementById('carEditorForm').addEventListener('submit',saveCarEditor);
+}
+let pendingCarPhoto=null, removePhotoFlag=false;
+function previewCarPhoto(e){
+  const f=e.target.files&&e.target.files[0]; if(!f)return;
+  if(!f.type.startsWith('image/'))return alert('Please choose an image file.');
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const max=900, scale=Math.min(1,max/Math.max(img.width,img.height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(img.width*scale));
+      canvas.height=Math.max(1,Math.round(img.height*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      pendingCarPhoto=canvas.toDataURL('image/jpeg',.78);
+      removePhotoFlag=false;
+      const p=document.getElementById('carPhotoPreview');
+      p.src=pendingCarPhoto;p.style.display='block';
+      document.getElementById('photoHint').textContent='Photo ready — automatically resized and compressed.';
+    };
+    img.onerror=()=>alert('That image could not be opened. Try another photo.');
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(f);
+}
+function removeCarPhoto(){
+  pendingCarPhoto=null;removePhotoFlag=true;
+  const p=document.getElementById('carPhotoPreview');p.removeAttribute('src');p.style.display='none';
+  document.getElementById('photoHint').textContent='Photo will be removed when you save.';
+}
+function closeCarEditor(){const e=document.getElementById('carEditor');if(e)e.remove();pendingCarPhoto=null;removePhotoFlag=false;}
+function saveCarEditor(e){
+  e.preventDefault();
+  const name=document.getElementById('editName').value.trim();
+  if(!name)return alert('Please enter a car name.');
+  const id=editing;
+  let c=id?carBy(id):{id:crypto.randomUUID(),assessment:null,photo:''};
+  if(!c)return;
+  const div=document.getElementById('editDivision').value;
+  c.name=name;c.division=div;
+  c.driver=document.getElementById('editDriver').value.trim();
+  c.build=document.getElementById('editBuild').value;
+  c.strengths=document.getElementById('editStrengths').value;
+  c.weaknesses=document.getElementById('editWeaknesses').value;
+  const vals={
+    retention:document.getElementById('editRetention').value,
+    durability:document.getElementById('editDurability').value,
+    front:document.getElementById('editFront').value,
+    wheel:document.getElementById('editWheel').value
+  };
+  if(Object.values(vals).some(v=>v!=='')){
+    c.assessment={
+      retention:vals.retention===''?null:clamp(vals.retention,35),
+      durability:vals.durability===''?null:clamp(vals.durability,35),
+      front:vals.front===''?null:clamp(vals.front,20),
+      wheel:vals.wheel===''?null:clamp(vals.wheel,10)
+    };
+  } else if(!id)c.assessment=null;
+  if(pendingCarPhoto)c.photo=pendingCarPhoto;
+  else if(removePhotoFlag)c.photo='';
+  if(!id)data.cars.push(c);
+  pendingCarPhoto=null;removePhotoFlag=false;
+  save();closeCarEditor();
+  if(id){selected=id;go('profile')}else go('garage');
+}
 function uploadPhoto(c){let inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=()=>{let f=inp.files[0];if(!f)return;let img=new Image;img.onload=()=>{let canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);c.photo=canvas.toDataURL('image/jpeg',.72);save();render()};img.src=URL.createObjectURL(f)};inp.click()}
 function assess(id){let c=carBy(id);let r=prompt('Minifigure Retention (0–35)',c.assessment?.retention??0);if(r===null)return;let d=prompt('Structural Durability (0–35)',c.assessment?.durability??0);if(d===null)return;let f=prompt('Front-End Impact Handling (0–20)',c.assessment?.front??0);if(f===null)return;let w=prompt('Wheel Strength (0–10)',c.assessment?.wheel??0);if(w===null)return;c.assessment={retention:clamp(r,35),durability:clamp(d,35),front:clamp(f,20),wheel:clamp(w,10)};save();render()}
 function clamp(v,max){return Math.max(0,Math.min(max,Number(v)||0))}
